@@ -1392,6 +1392,7 @@
       ];
       const setupPct = Math.round((setupDone.filter(Boolean).length / setupDone.length) * 100);
 
+      const dashGreeting = getTimeGreeting();
       document.getElementById('main-content').innerHTML = `
         <!-- Hero Welcome Banner -->
         <div class="rounded-xl p-4 sm:p-5 mb-4 text-white shadow-sm relative overflow-hidden" style="background: linear-gradient(115deg, #1a4fd6 0%, #2563eb 52%, #0ea5e9 100%);">
@@ -1405,6 +1406,10 @@
               </div>
               <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Welcome, ${esc(state.business.name)}</h1>
               <p class="text-xs text-blue-100 mt-0.5">Live overview of sales, profit, inventory, expenses, and FBR digital invoicing.</p>
+              <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 border border-white/20 text-xs font-semibold text-white">
+                <i data-lucide="${dashGreeting.icon}" class="w-3.5 h-3.5 text-amber-200"></i>
+                <span>${dashGreeting.text}</span>
+              </div>
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="playPosSound('click'); navigate('pos')" class="px-3.5 py-2 rounded-lg bg-white text-blue-700 hover:bg-blue-50 text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
@@ -5340,7 +5345,16 @@
       navigate('dashboard');
     }
 
+    function getTimeGreeting() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 12) return { text: 'Good Morning', icon: 'sunrise' };
+      if (h >= 12 && h < 17) return { text: 'Good Afternoon', icon: 'sun' };
+      if (h >= 17 && h < 20) return { text: 'Good Evening', icon: 'sunset' };
+      return { text: 'Good Night', icon: 'moon' };
+    }
+
     function renderSuperAdminPanel() {
+      const saGreeting = getTimeGreeting();
       if (!superAdminUnlocked) {
         openSuperAdminLoginModal();
         navigate('dashboard');
@@ -5359,6 +5373,10 @@
             </div>
             <h1 class="text-xl font-extrabold">Super Admin Control Panel</h1>
             <p class="text-xs text-indigo-100">Manage security, Face ID, password, audit logs, and full system backups.</p>
+            <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 text-xs font-semibold text-white">
+              <i data-lucide="${saGreeting.icon}" class="w-3.5 h-3.5 text-amber-200"></i>
+              <span>${saGreeting.text}</span>
+            </div>
           </div>
           <button onclick="lockSuperAdmin()" class="px-3.5 py-2 rounded-lg bg-white text-indigo-700 hover:bg-indigo-50 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto shadow-sm">
             <i data-lucide="lock" class="w-4 h-4"></i> Lock Super Admin
