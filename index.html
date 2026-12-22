@@ -439,7 +439,7 @@
           <span>Reports</span>
         </button>
 
-        <button data-nav="logs" onclick="navigate('logs')" class="nav-item w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 transition text-left">
+        <button data-nav="logs" onclick="openActivityLogsProtected()" class="nav-item w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 transition text-left">
           <span class="flex items-center gap-2.5">
             <i data-lucide="scroll-text" class="w-4 h-4 text-slate-500"></i>
             <span>Activity Logs</span>
@@ -859,6 +859,41 @@
           url: '',
           autoSync: false,
           lastSyncAt: ''
+        },
+        billTemplate: {
+          storeName: '',
+          address: '',
+          phoneLabel: 'Mobile:',
+          phone: '',
+          ntnLabel: 'NTN:',
+          ntnValue: '',
+          title: 'Invoice',
+          invoiceNoLabel: 'Invoice No.',
+          customerLabel: 'Customer',
+          dateLabel: 'Date',
+          statusLabel: 'Status:',
+          paymentLabel: 'Payment:',
+          colProduct: 'Product',
+          colQty: 'Quantity',
+          colPrice: 'Unit Price',
+          colTax: 'Tax',
+          colSubtotal: 'Subtotal',
+          totalPaidLabel: 'Total Paid:',
+          balanceDueLabel: 'Balance Due:',
+          subtotalLabel: 'Subtotal:',
+          discountLabel: 'Discount:',
+          grandTotalLabel: 'Total:',
+          footerText: 'Thank you for your business!',
+          qrCaption: 'Scan QR to verify invoice online',
+          showNtn: true,
+          showTaxCol: true,
+          showBalance: true,
+          showFbrBlock: true,
+          showQr: true,
+          showQrPayload: true,
+          showFooter: true,
+          fontSize: '12',
+          paperWidth: 'full'
         }
       };
     }
@@ -922,6 +957,11 @@
             }
             if (!parsed.cloudDb || typeof parsed.cloudDb !== 'object') {
               parsed.cloudDb = d.cloudDb;
+            }
+            if (!parsed.billTemplate || typeof parsed.billTemplate !== 'object') {
+              parsed.billTemplate = d.billTemplate;
+            } else {
+              parsed.billTemplate = { ...d.billTemplate, ...parsed.billTemplate };
             }
             ['categories', 'brands', 'variations', 'units', 'warranties', 'sellingPriceGroups'].forEach(k => {
               if (!Array.isArray(parsed[k])) parsed[k] = d[k];
@@ -1309,6 +1349,7 @@
       else if (route === 'print-labels') renderPrintLabels();
       else if (route === 'logs') renderActivityLogs();
       else if (route === 'super-admin') renderSuperAdminPanel();
+      else if (route === 'bill-editor') renderBillEditor();
       else if (route === 'hire-purchase') renderHirePurchase();
       else if (route === 'contacts') renderContacts();
       else if (route === 'purchases') renderPurchases();
@@ -1999,6 +2040,8 @@
     .text-slate-600 { color: #475569; }
     .text-slate-400 { color: #94a3b8; font-size: 10px; }
     img { max-width: 140px; height: auto; display: block; margin: 8px auto; }
+    .bill-w-80mm { max-width: 300px !important; margin: 0 auto; }
+    .bill-w-58mm { max-width: 220px !important; margin: 0 auto; }
     @media print { body { padding: 8px; } }
   </style>
 </head>
@@ -2023,18 +2066,32 @@
       window.print();
     }
 
+    function getEffectiveBillTemplate() {
+      const d = defaultState().billTemplate;
+      const t = { ...d, ...(state.billTemplate || {}) };
+      return {
+        ...t,
+        storeName: (t.storeName && t.storeName.trim()) ? t.storeName : (state.business.name || 'My Store'),
+        address: (t.address && t.address.trim()) ? t.address : (state.business.address || ''),
+        phone: (t.phone && t.phone.trim()) ? t.phone : (state.business.phone || ''),
+        ntnValue: (t.ntnValue && t.ntnValue.trim()) ? t.ntnValue : (state.business.sellerNtn || '')
+      };
+    }
+
     function viewInvoiceModal(saleId) {
       const s = state.sales.find(x => x.id === saleId);
       if (!s) return;
       const cust = getCustomer(s.customerId);
+      const bt = getEffectiveBillTemplate();
       const qrPayload = s.fbrStatus === 'Synced'
-        ? `https://fbr.verify/invoice/${s.invoiceNo}?fbr=${s.fbrInvoiceNo}&ntn=${state.business.sellerNtn}&total=${s.totalAmount.toFixed(2)}`
-        : `https://fbr.verify/invoice/${s.invoiceNo}?status=pending&ntn=${state.business.sellerNtn}`;
+        ? `https://fbr.verify/invoice/${s.invoiceNo}?fbr=${s.fbrInvoiceNo}&ntn=${bt.ntnValue}&total=${s.totalAmount.toFixed(2)}`
+        : `https://fbr.verify/invoice/${s.invoiceNo}?status=pending&ntn=${bt.ntnValue}`;
+      const widthCls = bt.paperWidth === '80mm' ? 'bill-w-80mm max-w-[320px] mx-auto' : (bt.paperWidth === '58mm' ? 'bill-w-58mm max-w-[240px] mx-auto' : '');
 
       openModal(`
         <div class="no-print flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50 rounded-t-xl">
           <div class="flex items-center gap-2">
-            <h3 class="text-sm font-bold text-slate-900">Invoice #${esc(s.invoiceNo)}</h3>
+            <h3 class="text-sm font-bold text-slate-900">${esc(bt.title)} #${esc(s.invoiceNo)}</h3>
             ${s.fbrStatus === 'Synced'
               ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold badge-synced">Synced</span>`
               : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold badge-pending">Pending</span>`}
@@ -2054,38 +2111,38 @@
           </div>
         </div>
 
-        <div id="print-area" class="p-6 text-slate-800 text-xs">
+        <div id="print-area" class="p-6 text-slate-800 ${widthCls}" style="font-size:${esc(bt.fontSize || '12')}px;">
           <div class="text-center border-b border-slate-200 pb-3 mb-4">
-            <div class="text-base font-bold text-slate-900">${esc(state.business.name)}</div>
-            <div class="text-slate-600">${esc(state.business.address)}</div>
-            <div class="text-slate-600">Mobile: ${esc(state.business.phone)} · NTN: ${esc(state.business.sellerNtn)}</div>
-            <div class="text-sm font-bold text-slate-900 mt-2 uppercase tracking-wide">Invoice</div>
+            <div class="text-base font-bold text-slate-900">${esc(bt.storeName)}</div>
+            <div class="text-slate-600">${esc(bt.address)}</div>
+            <div class="text-slate-600">${esc(bt.phoneLabel)} ${esc(bt.phone)}${bt.showNtn && bt.ntnValue ? ` · ${esc(bt.ntnLabel)} ${esc(bt.ntnValue)}` : ''}</div>
+            <div class="text-sm font-bold text-slate-900 mt-2 uppercase tracking-wide">${esc(bt.title)}</div>
           </div>
 
           <div class="flex flex-col sm:flex-row sm:justify-between gap-2 mb-4">
             <div>
-              <div><strong>Invoice No.</strong> ${esc(s.invoiceNo)}</div>
-              <div class="mt-1"><strong>Customer</strong></div>
+              <div><strong>${esc(bt.invoiceNoLabel)}</strong> ${esc(s.invoiceNo)}</div>
+              <div class="mt-1"><strong>${esc(bt.customerLabel)}</strong></div>
               <div>${esc(cust.name)}</div>
               <div>${esc(cust.address || [cust.city, cust.province].filter(Boolean).join(', ') || '—')}</div>
-              <div>Mobile: ${esc(cust.phone || '—')}</div>
+              <div>${esc(bt.phoneLabel)} ${esc(cust.phone || '—')}</div>
             </div>
             <div class="sm:text-right">
-              <div><strong>Date</strong> ${esc(s.date)}</div>
-              <div><strong>Status:</strong> ${esc(s.status)}</div>
-              <div><strong>Payment:</strong> ${esc(s.paymentStatus)} (${esc(s.paymentMethod)})</div>
-              ${s.fbrInvoiceNo ? `<div class="mt-1 font-mono text-[11px]"><strong>FBR #:</strong> ${esc(s.fbrInvoiceNo)}</div>` : ''}
+              <div><strong>${esc(bt.dateLabel)}</strong> ${esc(s.date)}</div>
+              <div><strong>${esc(bt.statusLabel)}</strong> ${esc(s.status)}</div>
+              <div><strong>${esc(bt.paymentLabel)}</strong> ${esc(s.paymentStatus)} (${esc(s.paymentMethod)})</div>
+              ${bt.showFbrBlock && s.fbrInvoiceNo ? `<div class="mt-1 font-mono text-[11px]"><strong>FBR #:</strong> ${esc(s.fbrInvoiceNo)}</div>` : ''}
             </div>
           </div>
 
-          <table class="w-full text-xs border-t border-b border-slate-300 mb-4">
+          <table class="w-full border-t border-b border-slate-300 mb-4" style="font-size:inherit;">
             <thead class="bg-slate-50 text-slate-700 font-semibold">
               <tr>
-                <th class="py-2 text-left">Product</th>
-                <th class="py-2 text-right">Quantity</th>
-                <th class="py-2 text-right">Unit Price</th>
-                <th class="py-2 text-right">Tax</th>
-                <th class="py-2 text-right">Subtotal</th>
+                <th class="py-2 text-left">${esc(bt.colProduct)}</th>
+                <th class="py-2 text-right">${esc(bt.colQty)}</th>
+                <th class="py-2 text-right">${esc(bt.colPrice)}</th>
+                ${bt.showTaxCol ? `<th class="py-2 text-right">${esc(bt.colTax)}</th>` : ''}
+                <th class="py-2 text-right">${esc(bt.colSubtotal)}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -2094,7 +2151,7 @@
                   <td class="py-2 font-medium">${esc(it.name)} <span class="text-slate-400">(${esc(it.sku)})</span></td>
                   <td class="py-2 text-right">${it.qty} Pc(s)</td>
                   <td class="py-2 text-right">${money(it.unitPrice)}</td>
-                  <td class="py-2 text-right">${it.taxRate}%</td>
+                  ${bt.showTaxCol ? `<td class="py-2 text-right">${it.taxRate}%</td>` : ''}
                   <td class="py-2 text-right font-medium">${money(it.subtotal)}</td>
                 </tr>`).join('')}
             </tbody>
@@ -2108,29 +2165,33 @@
               ` : `
                 <div>${esc(s.paymentMethod)}: <strong>${money(s.paidAmount)}</strong> &nbsp; ${esc(s.date.split(' ')[0])}</div>
               `}
-              <div>Total Paid: <strong>${money(s.paidAmount)}</strong></div>
-              <div>Balance Due: <strong>${money(Math.max(0, s.totalAmount - s.paidAmount))}</strong></div>
+              <div>${esc(bt.totalPaidLabel)} <strong>${money(s.paidAmount)}</strong></div>
+              ${bt.showBalance ? `<div>${esc(bt.balanceDueLabel)} <strong>${money(Math.max(0, s.totalAmount - s.paidAmount))}</strong></div>` : ''}
               ${s.note && (s.paymentMethod === 'Hire Purchase' || s.paymentMethod === 'Multi Pay') ? `<div class="pt-1 text-[11px] font-semibold text-slate-700">${esc(s.note)}</div>` : ''}
             </div>
             <div class="space-y-1 sm:text-right">
-              <div>Subtotal: <strong>${money(s.subtotal)}</strong></div>
-              ${s.orderDiscount > 0 ? `<div>Discount: <strong>- ${money(s.orderDiscount)}</strong></div>` : ''}
+              <div>${esc(bt.subtotalLabel)} <strong>${money(s.subtotal)}</strong></div>
+              ${s.orderDiscount > 0 ? `<div>${esc(bt.discountLabel)} <strong>- ${money(s.orderDiscount)}</strong></div>` : ''}
               ${s.orderTaxAmount > 0 ? `<div>Order Tax (${s.orderTaxRate}%): <strong>${money(s.orderTaxAmount)}</strong></div>` : ''}
-              <div class="text-sm font-bold text-slate-900 pt-1 border-t border-slate-200">Total: ${money(s.totalAmount)}</div>
+              <div class="text-sm font-bold text-slate-900 pt-1 border-t border-slate-200">${esc(bt.grandTotalLabel)} ${money(s.totalAmount)}</div>
             </div>
           </div>
 
-          <!-- FBR Digital Invoicing Verification Area -->
+          ${(bt.showFbrBlock || bt.showQr || bt.showFooter) ? `
           <div class="text-center pt-3 border-t border-slate-200">
-            ${s.fbrStatus === 'Synced' ? `
+            ${bt.showFbrBlock ? (s.fbrStatus === 'Synced' ? `
               <div class="mb-2">${fbrLogoSvg()}</div>
               <div class="text-[11px] font-semibold text-emerald-700 mb-2">FBR Invoice Number: <span class="font-mono">${esc(s.fbrInvoiceNo)}</span></div>
             ` : `
               <div class="text-rose-600 font-semibold text-xs mb-2">${esc(s.fbrError || 'Invoice not synced with FBR due to technical issue. Please check again later.')}</div>
-            `}
-            <img src="${INVOICE_SCAN_QR_IMG}" alt="Scan Me QR" style="width:130px;height:auto;margin:6px auto 4px;display:block;border-radius:8px;" />
-            <div class="text-[10px] text-slate-400 mt-1.5 break-all">Scan QR to verify invoice online · ${esc(qrPayload)}</div>
+            `) : ''}
+            ${bt.showQr ? `
+              <img src="${INVOICE_SCAN_QR_IMG}" alt="Scan Me QR" style="width:130px;height:auto;margin:6px auto 4px;display:block;border-radius:8px;" />
+              <div class="text-[10px] text-slate-400 mt-1.5 break-all">${esc(bt.qrCaption)}${bt.showQrPayload ? ` · ${esc(qrPayload)}` : ''}</div>
+            ` : ''}
+            ${bt.showFooter && bt.footerText ? `<div class="mt-3 pt-2 border-t border-dashed border-slate-200 text-xs font-medium text-slate-700 whitespace-pre-line">${esc(bt.footerText)}</div>` : ''}
           </div>
+          ` : ''}
         </div>
       `, 'max-w-2xl');
     }
@@ -4757,7 +4818,22 @@
       if (lb) lb.textContent = state.activityLogs.length;
     }
 
+    function openActivityLogsProtected() {
+      if (!superAdminUnlocked) {
+        showToast('Activity Logs are restricted to Super Admin only.', 'warning');
+        openSuperAdminLoginModal();
+        return;
+      }
+      navigate('logs');
+    }
+
     function renderActivityLogs() {
+      if (!superAdminUnlocked) {
+        showToast('Activity Logs are restricted to Super Admin only.', 'warning');
+        openSuperAdminLoginModal();
+        navigate('dashboard');
+        return;
+      }
       const logs = state.activityLogs || [];
       const categories = ['All', 'Auth / Login', 'Product', 'Sale / FBR', 'Purchase', 'Expense', 'Contact', 'Settings', 'System'];
       const filtered = logs.filter(l => {
@@ -5341,7 +5417,11 @@
           </form>
 
           <div class="card p-4 space-y-2.5 text-xs">
-            <h2 class="text-sm font-bold text-slate-800 border-b pb-2">System Maintenance</h2>
+            <h2 class="text-sm font-bold text-slate-800 border-b pb-2">System Maintenance & Bill Design</h2>
+            <button onclick="navigate('bill-editor')" class="w-full py-2.5 px-3 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold flex items-center justify-between shadow-sm">
+              <span class="flex items-center gap-2"><i data-lucide="file-pen-line" class="w-4 h-4"></i> Bill Edit (Customize Full Invoice)</span>
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
             <button onclick="exportFullBackupJson()" class="w-full py-2.5 px-3 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 font-semibold flex items-center justify-between">
               <span class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4"></i> Download Full System Backup (JSON)</span>
               <i data-lucide="chevron-right" class="w-4 h-4"></i>
@@ -5358,6 +5438,309 @@
         </div>
       `;
       if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // BILL EDITOR (SUPER ADMIN DEDICATED TAB)
+    // =========================================================================
+    function renderBillEditor() {
+      if (!superAdminUnlocked) {
+        openSuperAdminLoginModal();
+        navigate('dashboard');
+        return;
+      }
+      const bt = getEffectiveBillTemplate();
+      document.getElementById('main-content').innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="navigate('super-admin')" class="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700" title="Back to Super Admin">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              </button>
+              <h1 class="text-xl font-extrabold text-slate-900">Bill Edit — Invoice Designer</h1>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Click any text directly on the bill preview (right) to type & edit live, or use the controls on the left. Click Save to apply to all bills.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="resetBillTemplate()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Default
+            </button>
+            <button type="button" onclick="saveBillTemplate()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i> Save Bill Design
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          <!-- Left Controls -->
+          <div class="xl:col-span-5 space-y-4">
+            <div class="card p-4 space-y-3 text-xs">
+              <h2 class="text-sm font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5">
+                <i data-lucide="store" class="w-4 h-4 text-indigo-600"></i> Store Header
+              </h2>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Store Name</label>
+                <input id="be-storeName" type="text" value="${esc(bt.storeName)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Address</label>
+                <input id="be-address" type="text" value="${esc(bt.address)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Phone Label</label>
+                  <input id="be-phoneLabel" type="text" value="${esc(bt.phoneLabel)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Phone Number</label>
+                  <input id="be-phone" type="text" value="${esc(bt.phone)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Tax / NTN Label</label>
+                  <input id="be-ntnLabel" type="text" value="${esc(bt.ntnLabel)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Tax / NTN Value</label>
+                  <input id="be-ntnValue" type="text" value="${esc(bt.ntnValue)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Bill Title</label>
+                <input id="be-title" type="text" value="${esc(bt.title)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+              </div>
+            </div>
+
+            <div class="card p-4 space-y-3 text-xs">
+              <h2 class="text-sm font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5">
+                <i data-lucide="type" class="w-4 h-4 text-indigo-600"></i> Labels & Table Columns
+              </h2>
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="block font-semibold text-slate-600 mb-1">Invoice No. Label</label><input id="be-invoiceNoLabel" type="text" value="${esc(bt.invoiceNoLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Customer Label</label><input id="be-customerLabel" type="text" value="${esc(bt.customerLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Date Label</label><input id="be-dateLabel" type="text" value="${esc(bt.dateLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Status Label</label><input id="be-statusLabel" type="text" value="${esc(bt.statusLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Payment Label</label><input id="be-paymentLabel" type="text" value="${esc(bt.paymentLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Product Column</label><input id="be-colProduct" type="text" value="${esc(bt.colProduct)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Qty Column</label><input id="be-colQty" type="text" value="${esc(bt.colQty)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Price Column</label><input id="be-colPrice" type="text" value="${esc(bt.colPrice)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Tax Column</label><input id="be-colTax" type="text" value="${esc(bt.colTax)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Subtotal Column</label><input id="be-colSubtotal" type="text" value="${esc(bt.colSubtotal)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                <div><label class="block font-semibold text-slate-600 mb-1">Total Paid Label</label><input id="be-totalPaidLabel" type="text" value="${esc(bt.totalPaidLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Balance Due Label</label><input id="be-balanceDueLabel" type="text" value="${esc(bt.balanceDueLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Subtotal Label</label><input id="be-subtotalLabel" type="text" value="${esc(bt.subtotalLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div><label class="block font-semibold text-slate-600 mb-1">Discount Label</label><input id="be-discountLabel" type="text" value="${esc(bt.discountLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div class="col-span-2"><label class="block font-semibold text-slate-600 mb-1">Grand Total Label</label><input id="be-grandTotalLabel" type="text" value="${esc(bt.grandTotalLabel)}" oninput="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+              </div>
+            </div>
+
+            <div class="card p-4 space-y-3 text-xs">
+              <h2 class="text-sm font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5">
+                <i data-lucide="sliders" class="w-4 h-4 text-indigo-600"></i> Footer, QR & Layout
+              </h2>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">QR Caption Text</label>
+                <input id="be-qrCaption" type="text" value="${esc(bt.qrCaption)}" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">Footer / Thank You Message</label>
+                <textarea id="be-footerText" rows="3" oninput="updateBillEditorPreview()" class="w-full px-3 py-1.5 border border-slate-300 rounded-md">${esc(bt.footerText)}</textarea>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Paper Width</label>
+                  <select id="be-paperWidth" onchange="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md bg-white">
+                    <option value="full" ${bt.paperWidth === 'full' ? 'selected' : ''}>Standard (A4 / Full)</option>
+                    <option value="80mm" ${bt.paperWidth === '80mm' ? 'selected' : ''}>Thermal 80mm</option>
+                    <option value="58mm" ${bt.paperWidth === '58mm' ? 'selected' : ''}>Thermal 58mm</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Font Size</label>
+                  <select id="be-fontSize" onchange="updateBillEditorPreview()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md bg-white">
+                    <option value="11" ${bt.fontSize === '11' ? 'selected' : ''}>11px (Compact)</option>
+                    <option value="12" ${bt.fontSize === '12' ? 'selected' : ''}>12px (Default)</option>
+                    <option value="13" ${bt.fontSize === '13' ? 'selected' : ''}>13px (Medium)</option>
+                    <option value="14" ${bt.fontSize === '14' ? 'selected' : ''}>14px (Large)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                <label class="flex items-center gap-2 cursor-pointer"><input id="be-showNtn" type="checkbox" ${bt.showNtn ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show NTN/Tax ID</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input id="be-showTaxCol" type="checkbox" ${bt.showTaxCol ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show Tax Column</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input id="be-showBalance" type="checkbox" ${bt.showBalance ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show Balance Due</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input id="be-showFbrBlock" type="checkbox" ${bt.showFbrBlock ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show FBR Block</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input id="be-showQr" type="checkbox" ${bt.showQr ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show QR Code</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input id="be-showQrPayload" type="checkbox" ${bt.showQrPayload ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show Verify URL</label>
+                <label class="flex items-center gap-2 cursor-pointer col-span-2"><input id="be-showFooter" type="checkbox" ${bt.showFooter ? 'checked' : ''} onchange="updateBillEditorPreview()" class="rounded border-slate-300" /> Show Footer / Thank You Message</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Live Editable Preview -->
+          <div class="xl:col-span-7 sticky top-4">
+            <div class="card p-4 bg-slate-100/70">
+              <div class="flex items-center justify-between mb-3">
+                <div class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="eye" class="w-4 h-4 text-indigo-600"></i> Live Editable Bill Preview
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold">Click any text below to edit</span>
+              </div>
+              <div id="bill-editor-preview" class="bg-white border border-slate-200 rounded-xl shadow-sm p-6 text-slate-800 transition-all"></div>
+            </div>
+          </div>
+        </div>
+      `;
+      updateBillEditorPreview();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function readBillEditorValues() {
+      const val = id => document.getElementById(id)?.value ?? '';
+      const chk = id => Boolean(document.getElementById(id)?.checked);
+      return {
+        storeName: val('be-storeName'),
+        address: val('be-address'),
+        phoneLabel: val('be-phoneLabel'),
+        phone: val('be-phone'),
+        ntnLabel: val('be-ntnLabel'),
+        ntnValue: val('be-ntnValue'),
+        title: val('be-title'),
+        invoiceNoLabel: val('be-invoiceNoLabel'),
+        customerLabel: val('be-customerLabel'),
+        dateLabel: val('be-dateLabel'),
+        statusLabel: val('be-statusLabel'),
+        paymentLabel: val('be-paymentLabel'),
+        colProduct: val('be-colProduct'),
+        colQty: val('be-colQty'),
+        colPrice: val('be-colPrice'),
+        colTax: val('be-colTax'),
+        colSubtotal: val('be-colSubtotal'),
+        totalPaidLabel: val('be-totalPaidLabel'),
+        balanceDueLabel: val('be-balanceDueLabel'),
+        subtotalLabel: val('be-subtotalLabel'),
+        discountLabel: val('be-discountLabel'),
+        grandTotalLabel: val('be-grandTotalLabel'),
+        footerText: val('be-footerText'),
+        qrCaption: val('be-qrCaption'),
+        paperWidth: val('be-paperWidth') || 'full',
+        fontSize: val('be-fontSize') || '12',
+        showNtn: chk('be-showNtn'),
+        showTaxCol: chk('be-showTaxCol'),
+        showBalance: chk('be-showBalance'),
+        showFbrBlock: chk('be-showFbrBlock'),
+        showQr: chk('be-showQr'),
+        showQrPayload: chk('be-showQrPayload'),
+        showFooter: chk('be-showFooter')
+      };
+    }
+
+    function syncPreviewToBillInput(fieldKey, el) {
+      const input = document.getElementById('be-' + fieldKey);
+      if (!input || !el) return;
+      input.value = (el.innerText || '').replace(/\n+$/, '');
+    }
+
+    function updateBillEditorPreview() {
+      const preview = document.getElementById('bill-editor-preview');
+      if (!preview) return;
+      const bt = readBillEditorValues();
+      const edStyle = 'outline:none;cursor:text;border-radius:3px;padding:0 2px;transition:background .15s;';
+      const edAttrs = key => `contenteditable="true" spellcheck="false" title="Click to edit" style="${edStyle}" onfocus="this.style.background='#eef2ff';this.style.boxShadow='0 0 0 1px #818cf8'" onblur="this.style.background='';this.style.boxShadow=''" oninput="syncPreviewToBillInput('${key}', this)"`;
+
+      preview.style.fontSize = `${bt.fontSize || '12'}px`;
+      preview.style.maxWidth = bt.paperWidth === '80mm' ? '320px' : (bt.paperWidth === '58mm' ? '240px' : '100%');
+      preview.style.margin = bt.paperWidth === 'full' ? '' : '0 auto';
+
+      preview.innerHTML = `
+        <div class="text-center border-b border-slate-200 pb-3 mb-4">
+          <div class="text-base font-bold text-slate-900" ${edAttrs('storeName')}>${esc(bt.storeName || 'Your Store Name')}</div>
+          <div class="text-slate-600" ${edAttrs('address')}>${esc(bt.address || 'Store Address')}</div>
+          <div class="text-slate-600">
+            <span ${edAttrs('phoneLabel')}>${esc(bt.phoneLabel)}</span> <span ${edAttrs('phone')}>${esc(bt.phone || '077 000 0000')}</span>
+            ${bt.showNtn ? ` · <span ${edAttrs('ntnLabel')}>${esc(bt.ntnLabel)}</span> <span ${edAttrs('ntnValue')}>${esc(bt.ntnValue || '0000000-0')}</span>` : ''}
+          </div>
+          <div class="text-sm font-bold text-slate-900 mt-2 uppercase tracking-wide" ${edAttrs('title')}>${esc(bt.title || 'Invoice')}</div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:justify-between gap-2 mb-4">
+          <div>
+            <div><strong ${edAttrs('invoiceNoLabel')}>${esc(bt.invoiceNoLabel)}</strong> INV-0001</div>
+            <div class="mt-1"><strong ${edAttrs('customerLabel')}>${esc(bt.customerLabel)}</strong></div>
+            <div>Walk-in Customer</div>
+            <div>Mobile: 077 123 4567</div>
+          </div>
+          <div class="sm:text-right">
+            <div><strong ${edAttrs('dateLabel')}>${esc(bt.dateLabel)}</strong> ${esc(new Date().toLocaleDateString())}</div>
+            <div><strong ${edAttrs('statusLabel')}>${esc(bt.statusLabel)}</strong> Final</div>
+            <div><strong ${edAttrs('paymentLabel')}>${esc(bt.paymentLabel)}</strong> Paid (Cash)</div>
+          </div>
+        </div>
+
+        <table class="w-full border-t border-b border-slate-300 mb-4" style="font-size:inherit;">
+          <thead class="bg-slate-50 text-slate-700 font-semibold">
+            <tr>
+              <th class="py-2 text-left"><span ${edAttrs('colProduct')}>${esc(bt.colProduct)}</span></th>
+              <th class="py-2 text-right"><span ${edAttrs('colQty')}>${esc(bt.colQty)}</span></th>
+              <th class="py-2 text-right"><span ${edAttrs('colPrice')}>${esc(bt.colPrice)}</span></th>
+              ${bt.showTaxCol ? `<th class="py-2 text-right"><span ${edAttrs('colTax')}>${esc(bt.colTax)}</span></th>` : ''}
+              <th class="py-2 text-right"><span ${edAttrs('colSubtotal')}>${esc(bt.colSubtotal)}</span></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr>
+              <td class="py-2 font-medium">Sample Item <span class="text-slate-400">(SKU-001)</span></td>
+              <td class="py-2 text-right">2 Pc(s)</td>
+              <td class="py-2 text-right">1,000.00</td>
+              ${bt.showTaxCol ? `<td class="py-2 text-right">0%</td>` : ''}
+              <td class="py-2 text-right font-medium">2,000.00</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+          <div class="text-slate-600 space-y-1">
+            <div><span ${edAttrs('totalPaidLabel')}>${esc(bt.totalPaidLabel)}</span> <strong>2,000.00</strong></div>
+            ${bt.showBalance ? `<div><span ${edAttrs('balanceDueLabel')}>${esc(bt.balanceDueLabel)}</span> <strong>0.00</strong></div>` : ''}
+          </div>
+          <div class="space-y-1 sm:text-right">
+            <div><span ${edAttrs('subtotalLabel')}>${esc(bt.subtotalLabel)}</span> <strong>2,000.00</strong></div>
+            <div><span ${edAttrs('discountLabel')}>${esc(bt.discountLabel)}</span> <strong>- 0.00</strong></div>
+            <div class="text-sm font-bold text-slate-900 pt-1 border-t border-slate-200"><span ${edAttrs('grandTotalLabel')}>${esc(bt.grandTotalLabel)}</span> 2,000.00</div>
+          </div>
+        </div>
+
+        ${(bt.showFbrBlock || bt.showQr || bt.showFooter) ? `
+        <div class="text-center pt-3 border-t border-slate-200">
+          ${bt.showFbrBlock ? `<div class="text-[11px] font-semibold text-emerald-700 mb-2">FBR Verification Area</div>` : ''}
+          ${bt.showQr ? `
+            <img src="${INVOICE_SCAN_QR_IMG}" alt="Scan Me QR" style="width:110px;height:auto;margin:6px auto 4px;display:block;border-radius:8px;" />
+            <div class="text-[10px] text-slate-400 mt-1.5 break-all"><span ${edAttrs('qrCaption')}>${esc(bt.qrCaption)}</span>${bt.showQrPayload ? ' · https://fbr.verify/invoice/INV-0001' : ''}</div>
+          ` : ''}
+          ${bt.showFooter ? `<div class="mt-3 pt-2 border-t border-dashed border-slate-200 text-xs font-medium text-slate-700 whitespace-pre-line" ${edAttrs('footerText')}>${esc(bt.footerText || 'Thank you for your business!')}</div>` : ''}
+        </div>
+        ` : ''}
+      `;
+    }
+
+    function saveBillTemplate() {
+      if (!superAdminUnlocked) return;
+      state.billTemplate = readBillEditorValues();
+      addLog('Settings', 'Updated Bill / Invoice Template via Bill Edit');
+      saveState();
+      showToast('Bill design saved! All invoices will use this template.', 'success');
+    }
+
+    function resetBillTemplate() {
+      if (!superAdminUnlocked) return;
+      state.billTemplate = defaultState().billTemplate;
+      addLog('Settings', 'Reset Bill / Invoice Template to default');
+      saveState();
+      renderBillEditor();
+      showToast('Bill template reset to default.', 'info');
     }
 
     function updateSuperAdminSecurity(e) {
