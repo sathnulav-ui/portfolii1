@@ -468,6 +468,7 @@
             <button data-nav="settings" onclick="navigate('settings')" class="sub-item w-full text-left pl-11 pr-3 py-1.5 text-xs hover:bg-slate-100 rounded-r">Business Settings</button>
             <button data-nav="tax-rates" onclick="navigate('tax-rates')" class="sub-item w-full text-left pl-11 pr-3 py-1.5 text-xs hover:bg-slate-100 rounded-r">Tax Rates</button>
             <button data-nav="sms-gateway" onclick="navigate('sms-gateway')" class="sub-item w-full text-left pl-11 pr-3 py-1.5 text-xs hover:bg-slate-100 rounded-r">SMS Gateway</button>
+            <button data-nav="cloud-db" onclick="navigate('cloud-db')" class="sub-item w-full text-left pl-11 pr-3 py-1.5 text-xs hover:bg-slate-100 rounded-r">Cloud Database</button>
           </div>
         </div>
 
@@ -853,6 +854,11 @@
           senderId: '',
           autoSendOnSale: false,
           autoSendOnHp: false
+        },
+        cloudDb: {
+          url: '',
+          autoSync: false,
+          lastSyncAt: ''
         }
       };
     }
@@ -914,6 +920,9 @@
             if (!parsed.smsGateway || typeof parsed.smsGateway !== 'object') {
               parsed.smsGateway = d.smsGateway;
             }
+            if (!parsed.cloudDb || typeof parsed.cloudDb !== 'object') {
+              parsed.cloudDb = d.cloudDb;
+            }
             ['categories', 'brands', 'variations', 'units', 'warranties', 'sellingPriceGroups'].forEach(k => {
               if (!Array.isArray(parsed[k])) parsed[k] = d[k];
             });
@@ -924,9 +933,14 @@
       return cleanState();
     }
 
-    function saveState() {
+    let cloudPushTimer = null;
+    function saveState(skipCloudPush = false) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       updateGlobalBadges();
+      if (!skipCloudPush && state.cloudDb && state.cloudDb.autoSync && state.cloudDb.url) {
+        if (cloudPushTimer) clearTimeout(cloudPushTimer);
+        cloudPushTimer = setTimeout(() => { pushDatabaseToCloud(true); }, 1500);
+      }
     }
 
     let state = loadState();
@@ -1302,6 +1316,7 @@
       else if (route === 'reports') renderReports();
       else if (route === 'tax-rates') renderTaxRates();
       else if (route === 'sms-gateway') renderSmsGateway();
+      else if (route === 'cloud-db') renderCloudDatabase();
       else if (route === 'settings') renderSettings();
       if (window.lucide) lucide.createIcons();
     }
@@ -6188,6 +6203,177 @@
         if (skuEl) skuEl.value = code;
         document.getElementById('pr-name')?.focus();
       }, 40);
+    }
+
+    // =========================================================================
+    // 18D. CLOUD DATABASE SYNC (FIREBASE / REST JSON) + BACKUP RESTORE
+    // =========================================================================
+    function renderCloudDatabase() {
+      const dbCfg = state.cloudDb || { url: '', autoSync: false, lastSyncAt: '' };
+      const connected = !!(dbCfg.url && dbCfg.url.trim().startsWith('https://'));
+      document.getElementById('main-content').innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">Cloud Database Sync</h1>
+            <p class="text-xs text-slate-500">Keep products, sales, customers, Hire Purchase & settings synced across every browser and device.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold self-start ${connected ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+            ${connected ? 'Cloud URL Ready' : 'Local Browser Only'}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <form onsubmit="saveCloudDbSettings(event)" class="card p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-slate-800 border-b pb-2 flex items-center gap-2">
+              <i data-lucide="database" class="w-4 h-4 text-blue-600"></i> Live Cloud Database (Firebase / REST)
+            </h2>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Database JSON Endpoint URL (HTTPS)</label>
+              <input id="cdb-url" type="url" value="${esc(dbCfg.url || '')}" placeholder="https://your-project-default-rtdb.firebaseio.com/pos_db.json" class="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
+              <p class="text-[11px] text-slate-500 mt-1">Use the exact same URL on every browser/PC so all devices share one database.</p>
+            </div>
+            <label class="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+              <span class="font-semibold text-slate-700">Auto-Push changes to Cloud automatically</span>
+              <input id="cdb-auto" type="checkbox" ${dbCfg.autoSync ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300" />
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5">
+                <i data-lucide="save" class="w-4 h-4"></i> Save URL
+              </button>
+              <button type="button" onclick="pushDatabaseToCloud(false)" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5">
+                <i data-lucide="cloud-upload" class="w-4 h-4"></i> Push to Cloud
+              </button>
+              <button type="button" onclick="pullDatabaseFromCloud()" class="px-3.5 py-2 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 font-semibold flex items-center gap-1.5">
+                <i data-lucide="cloud-download" class="w-4 h-4"></i> Pull from Cloud
+              </button>
+            </div>
+            <div id="cdb-status" class="text-[11px] text-slate-500">
+              ${dbCfg.lastSyncAt ? `Last synced: <strong>${esc(dbCfg.lastSyncAt)}</strong>` : 'Not synced with Cloud yet.'}
+            </div>
+          </form>
+
+          <div class="space-y-4">
+            <div class="card p-4 space-y-3 text-xs">
+              <h2 class="text-sm font-bold text-slate-800 border-b pb-2 flex items-center gap-2">
+                <i data-lucide="hard-drive-download" class="w-4 h-4 text-indigo-600"></i> Manual Backup &amp; Browser Transfer
+              </h2>
+              <p class="text-slate-600">Download a backup JSON file from one browser and restore it in any other browser (works offline).</p>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="exportFullBackupJson()" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold flex items-center gap-1.5">
+                  <i data-lucide="download" class="w-4 h-4"></i> Download Backup (JSON)
+                </button>
+                <input type="file" id="cdb-restore-input" accept=".json" class="hidden" onchange="importFullBackupJson(event)" />
+                <button type="button" onclick="document.getElementById('cdb-restore-input').click()" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold flex items-center gap-1.5">
+                  <i data-lucide="upload" class="w-4 h-4"></i> Restore Backup (JSON)
+                </button>
+              </div>
+            </div>
+
+            <div class="card p-4 text-xs bg-slate-50/70 space-y-1.5">
+              <div class="font-bold text-slate-800">Free Firebase Setup (2 Minutes):</div>
+              <ol class="list-decimal pl-4 space-y-1 text-slate-600">
+                <li>Go to <strong>console.firebase.google.com</strong> → Create a free project.</li>
+                <li>Open <strong>Build → Realtime Database</strong> → Create database (Start in test mode).</li>
+                <li>Copy the database URL, add <code>/pos_db.json</code> at the end, paste it above &amp; click <strong>Save URL</strong> + <strong>Push to Cloud</strong>.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveCloudDbSettings(e) {
+      e.preventDefault();
+      const url = (document.getElementById('cdb-url')?.value || '').trim();
+      if (url && !url.startsWith('https://')) {
+        showToast('Cloud URL must start with https://', 'warning');
+        return;
+      }
+      state.cloudDb = state.cloudDb || {};
+      state.cloudDb.url = url;
+      state.cloudDb.autoSync = Boolean(document.getElementById('cdb-auto')?.checked);
+      addLog('Settings', `Updated Cloud Database settings (Auto-Sync: ${state.cloudDb.autoSync ? 'ON' : 'OFF'})`);
+      saveState(true);
+      showToast('Cloud Database settings saved!', 'success');
+      renderCloudDatabase();
+    }
+
+    async function pushDatabaseToCloud(silent = false) {
+      const url = (state.cloudDb && state.cloudDb.url || '').trim();
+      if (!url || !url.startsWith('https://')) {
+        if (!silent) showToast('Enter a valid HTTPS Cloud Database URL first.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        state.cloudDb.lastSyncAt = new Date().toLocaleString();
+        saveState(true);
+        if (!silent) {
+          addLog('System', 'Pushed full database to Cloud');
+          showToast('Database pushed to Cloud successfully!', 'success');
+          if (currentRoute === 'cloud-db') renderCloudDatabase();
+        }
+      } catch (err) {
+        if (!silent) showToast(`Cloud Push failed: ${err.message || 'Check URL/CORS/rules.'}`, 'error');
+      }
+    }
+
+    async function pullDatabaseFromCloud() {
+      const url = (state.cloudDb && state.cloudDb.url || '').trim();
+      if (!url || !url.startsWith('https://')) {
+        showToast('Enter a valid HTTPS Cloud Database URL first.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch(url, { method: 'GET' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const remote = await res.json();
+        if (!remote || typeof remote !== 'object' || !remote.business) {
+          showToast('No valid POS database found at that Cloud URL yet.', 'warning');
+          return;
+        }
+        const prevCfg = state.cloudDb;
+        state = { ...defaultState(), ...remote };
+        state.cloudDb = { ...prevCfg, ...(remote.cloudDb || {}), url: prevCfg.url, lastSyncAt: new Date().toLocaleString() };
+        saveState(true);
+        playPosSound('register');
+        addLog('System', 'Pulled full database from Cloud');
+        showToast('Database pulled from Cloud! Everything is synced.', 'success');
+        renderCloudDatabase();
+      } catch (err) {
+        showToast(`Cloud Pull failed: ${err.message || 'Check URL/CORS/rules.'}`, 'error');
+      }
+    }
+
+    function importFullBackupJson(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.target.result || ''));
+          if (!parsed || typeof parsed !== 'object' || !parsed.business) {
+            showToast('Invalid backup JSON file.', 'error');
+            return;
+          }
+          state = { ...defaultState(), ...parsed };
+          saveState(true);
+          playPosSound('register');
+          addLog('System', `Restored full backup from "${file.name}"`);
+          showToast('Backup restored! All products, sales & settings loaded.', 'success');
+          navigate('dashboard');
+        } catch (err) {
+          showToast('Could not read JSON backup file.', 'error');
+        }
+      };
+      reader.readAsText(file);
     }
 
     // 19. SYSTEM LOGIN GATE (OPENS FIRST ON STARTUP)
