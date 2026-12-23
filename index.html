@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>UltimatePOS v6.7 — FBR Digital Invoicing System</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -44,15 +47,26 @@
     }
     @media (max-width: 1023px) {
       .sidebar {
-        position: fixed;
-        top: 56px;
-        left: 0;
-        bottom: 0;
-        z-index: 40;
-        transform: translateX(-100%);
+        position: fixed !important;
+        top: 56px !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        height: calc(100vh - 56px) !important;
+        z-index: 50 !important;
+        transform: translateX(-100%) !important;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.2);
       }
       .sidebar.open {
-        transform: translateX(0);
+        transform: translateX(0) !important;
+      }
+      #main-content {
+        width: 100% !important;
+        max-width: 100vw !important;
+        min-width: 0 !important;
+        flex: 1 1 100% !important;
+      }
+      #sidebar-backdrop {
+        z-index: 45 !important;
       }
     }
     .nav-item.active {
@@ -208,6 +222,60 @@
       z-index: 9999;
       pointer-events: none;
     }
+    /* Mobile-Friendly Responsive Polish */
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .overflow-x-auto {
+      -webkit-overflow-scrolling: touch;
+    }
+    #mobile-bottom-nav {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (max-width: 767px) {
+      #main-content {
+        padding-bottom: 84px !important;
+      }
+      input:not([type="checkbox"]):not([type="radio"]),
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+      .card {
+        border-radius: 12px;
+      }
+      header.topbar-grad {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+        gap: 4px !important;
+      }
+      header.topbar-grad button {
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+      }
+      #modal-root > div {
+        max-width: 96vw !important;
+        max-height: 92vh !important;
+        overflow-y: auto !important;
+      }
+      .mobile-touch-btn {
+        min-height: 44px;
+      }
+      table {
+        font-size: 12px;
+      }
+      .nav-item {
+        padding-top: 12px;
+        padding-bottom: 12px;
+      }
+    }
+    @media (min-width: 768px) {
+      #mobile-bottom-nav {
+        display: none !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -304,6 +372,7 @@
 
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
       <!-- FBR Online / Offline Toggle (matches video demo) -->
+      <span id="live-sync-pill" onclick="navigate('cloud-db')" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15 text-blue-50 border border-white/25 cursor-pointer" title="Every-second cross-device live sync">1s Live</span>
       <button id="btn-toggle-fbr-net" type="button" onclick="toggleFbrConnection()"
         class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition border border-white/25 bg-emerald-500/90 hover:bg-emerald-500 text-white shadow-sm"
         title="Toggle Internet / FBR API connection to test Pending & Sync workflow">
@@ -316,6 +385,13 @@
         title="Toggle POS Sound Effects (Beep / Cash Register / Error)">
         <i data-lucide="volume-2" id="sound-icon" class="w-3.5 h-3.5"></i>
         <span id="sound-label" class="hidden md:inline">Sound</span>
+      </button>
+
+      <button id="btn-toggle-music" type="button" onclick="toggleBgMusic()"
+        class="flex items-center gap-1 px-2 py-1 rounded-md bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold transition"
+        title="Toggle Background Music (ON / OFF)">
+        <i data-lucide="music" id="music-icon" class="w-3.5 h-3.5"></i>
+        <span id="music-label" class="hidden md:inline">Music</span>
       </button>
 
       <button type="button" onclick="openCalculatorModal()" class="p-1.5 rounded-md hover:bg-white/15 transition hidden sm:flex" title="Calculator">
@@ -351,7 +427,7 @@
     <div id="sidebar-backdrop" onclick="closeMobileSidebar()" class="hidden fixed inset-0 bg-slate-900/40 z-30 lg:hidden"></div>
 
     <!-- SIDEBAR -->
-    <aside id="sidebar" class="sidebar bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto h-[calc(100vh-56px)] sticky top-14">
+    <aside id="sidebar" class="sidebar bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto h-[calc(100vh-56px)] lg:sticky lg:top-14">
       <nav class="flex-1 py-2 text-sm text-slate-700 select-none" id="sidebar-nav">
         <div class="px-3 mb-2">
           <button type="button" onclick="openBarcodeScannerModal()" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-white font-extrabold tracking-wide shadow-md hover:opacity-95 transition" style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #0ea5e9 100%);">
@@ -506,6 +582,7 @@
       return {
         fbrOnline: true,
         soundEnabled: true,
+        bgMusicEnabled: true,
         business: {
           name: 'AL shifa Traders',
           locationName: 'Business (BL001)',
@@ -789,6 +866,7 @@
       return {
         fbrOnline: true,
         soundEnabled: true,
+        bgMusicEnabled: true,
         business: {
           name: 'My Store',
           locationName: 'Main Branch (BL001)',
@@ -856,9 +934,12 @@
           autoSendOnHp: false
         },
         cloudDb: {
-          url: '',
-          autoSync: false,
-          lastSyncAt: ''
+          url: 'https://my-pos-system-94276-default-rtdb.firebaseio.com/pos_db.json',
+          autoSync: true,
+          autoPull: true,
+          liveSyncIntervalSec: 1,
+          lastSyncAt: '',
+          lastPullAt: ''
         },
         billTemplate: {
           storeName: '',
@@ -944,6 +1025,7 @@
           if (parsed && parsed.business && Array.isArray(parsed.sales) && Array.isArray(parsed.taxRates)) {
             const d = defaultState();
             if (typeof parsed.soundEnabled !== 'boolean') parsed.soundEnabled = true;
+            if (typeof parsed.bgMusicEnabled !== 'boolean') parsed.bgMusicEnabled = true;
             if (!Array.isArray(parsed.activityLogs)) parsed.activityLogs = [];
             if (!Array.isArray(parsed.hirePurchases)) parsed.hirePurchases = [];
             if (!parsed.nextHpSeq) parsed.nextHpSeq = 1;
@@ -957,6 +1039,9 @@
             }
             if (!parsed.cloudDb || typeof parsed.cloudDb !== 'object') {
               parsed.cloudDb = d.cloudDb;
+            } else if (!parsed.cloudDb.url || !String(parsed.cloudDb.url).trim()) {
+              parsed.cloudDb.url = d.cloudDb.url;
+              parsed.cloudDb.autoSync = true;
             }
             if (!parsed.billTemplate || typeof parsed.billTemplate !== 'object') {
               parsed.billTemplate = d.billTemplate;
@@ -974,12 +1059,38 @@
     }
 
     let cloudPushTimer = null;
+    let lastCloudRevision = 0;
+    let isPullingFromCloud = false;
+    let isPushingToCloud = false;
+    let liveSyncTimer = null;
+    let liveSyncInFlight = false;
+
+    function computeStateSignature(obj) {
+      if (!obj || typeof obj !== 'object') return '';
+      const rev = Number(obj._rev || 0);
+      const salesLen = Array.isArray(obj.sales) ? obj.sales.length : 0;
+      const topSaleId = salesLen ? (obj.sales[0].id || '') + ':' + (obj.sales[0].fbrStatus || '') + ':' + (obj.sales[0].paymentStatus || '') : '';
+      const prodLen = Array.isArray(obj.products) ? obj.products.length : 0;
+      const expLen = Array.isArray(obj.expenses) ? obj.expenses.length : 0;
+      const poLen = Array.isArray(obj.purchases) ? obj.purchases.length : 0;
+      const hpLen = Array.isArray(obj.hirePurchases) ? obj.hirePurchases.length : 0;
+      const logLen = Array.isArray(obj.activityLogs) ? obj.activityLogs.length : 0;
+      return `${rev}|${salesLen}|${topSaleId}|${prodLen}|${expLen}|${poLen}|${hpLen}|${logLen}`;
+    }
+
     function saveState(skipCloudPush = false) {
+      if (!skipCloudPush && !isPullingFromCloud) {
+        const prevRev = Number(state._rev || 0);
+        const nowTs = Date.now();
+        state._rev = nowTs > prevRev ? nowTs : prevRev + 1;
+        state._deviceId = state._deviceId || ('dev-' + Math.random().toString(36).slice(2, 8));
+        lastCloudRevision = state._rev;
+      }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       updateGlobalBadges();
-      if (!skipCloudPush && state.cloudDb && state.cloudDb.autoSync && state.cloudDb.url) {
+      if (!skipCloudPush && !isPullingFromCloud && state.cloudDb && state.cloudDb.autoSync && state.cloudDb.url) {
         if (cloudPushTimer) clearTimeout(cloudPushTimer);
-        cloudPushTimer = setTimeout(() => { pushDatabaseToCloud(true); }, 1500);
+        cloudPushTimer = setTimeout(() => { pushDatabaseToCloud(true); }, 200);
       }
     }
 
@@ -1193,6 +1304,16 @@
       if (sIcon && sBtn) {
         sIcon.setAttribute('data-lucide', state.soundEnabled ? 'volume-2' : 'volume-x');
         if (sLabel) sLabel.textContent = state.soundEnabled ? 'Sound' : 'Muted';
+      const mBtn = document.getElementById('btn-toggle-music');
+      const mLabel = document.getElementById('music-label');
+      const mIcon = document.getElementById('music-icon');
+      if (mBtn && mLabel) {
+        mLabel.textContent = state.bgMusicEnabled ? 'Music' : 'Music Off';
+        mBtn.style.opacity = state.bgMusicEnabled ? '1' : '0.65';
+      }
+      if (mIcon) {
+        mIcon.setAttribute('data-lucide', state.bgMusicEnabled ? 'music' : 'volume-x');
+      }
         sBtn.className = state.soundEnabled
           ? 'flex items-center gap-1 px-2 py-1 rounded-md bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-semibold transition'
           : 'flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/30 hover:bg-slate-900/40 border border-white/15 text-xs font-semibold opacity-80 transition';
@@ -1242,6 +1363,14 @@
     function closeMobileSidebar() {
       document.getElementById('sidebar').classList.remove('open');
       document.getElementById('sidebar-backdrop').classList.add('hidden');
+    }
+
+    function toggleMobileSidebar() {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (!sb || !bd) return;
+      sb.classList.toggle('open');
+      bd.classList.toggle('hidden', !sb.classList.contains('open'));
     }
 
     document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
@@ -5453,6 +5582,10 @@
     function lockSuperAdmin() {
       addLog('Auth / Login', 'Super Admin logged out / locked session');
       superAdminUnlocked = false;
+      try {
+        const s = JSON.parse(localStorage.getItem('ultimate_pos_auth_session') || '{}');
+        if (s && s.authenticated) { s.superAdmin = false; localStorage.setItem('ultimate_pos_auth_session', JSON.stringify(s)); }
+      } catch (e) {}
       updateGlobalBadges();
       showToast('Super Admin session locked.', 'info');
       navigate('dashboard');
@@ -7026,7 +7159,7 @@
     // 18D. CLOUD DATABASE SYNC (FIREBASE / REST JSON) + BACKUP RESTORE
     // =========================================================================
     function renderCloudDatabase() {
-      const dbCfg = state.cloudDb || { url: '', autoSync: false, lastSyncAt: '' };
+      const dbCfg = state.cloudDb || { url: 'https://my-pos-system-94276-default-rtdb.firebaseio.com/pos_db.json', autoSync: true, lastSyncAt: '' };
       const connected = !!(dbCfg.url && dbCfg.url.trim().startsWith('https://'));
       document.getElementById('main-content').innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
@@ -7050,9 +7183,18 @@
               <p class="text-[11px] text-slate-500 mt-1">Use the exact same URL on every browser/PC so all devices share one database.</p>
             </div>
             <label class="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
-              <span class="font-semibold text-slate-700">Auto-Push changes to Cloud automatically</span>
+              <span class="font-semibold text-slate-700">Auto-Push changes to Cloud immediately</span>
               <input id="cdb-auto" type="checkbox" ${dbCfg.autoSync ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300" />
             </label>
+            <label class="flex items-center justify-between p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/70 cursor-pointer">
+              <span class="font-semibold text-emerald-900">Live Auto-Pull from Cloud (every-second laptop sync)</span>
+              <input id="cdb-auto-pull" type="checkbox" ${dbCfg.autoPull !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300" />
+            </label>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Live Sync Interval (seconds)</label>
+              <input id="cdb-interval" type="number" min="1" max="60" value="${Number(dbCfg.liveSyncIntervalSec || 1)}" class="w-full px-3 py-1.5 border border-slate-300 rounded-md font-mono" />
+              <div class="text-[11px] text-slate-500 mt-1">Last live check: <strong id="cdb-last-pull">${esc(dbCfg.lastPullAt || '—')}</strong></div>
+            </div>
             <div class="flex flex-wrap gap-2">
               <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5">
                 <i data-lucide="save" class="w-4 h-4"></i> Save URL
@@ -7110,9 +7252,13 @@
       state.cloudDb = state.cloudDb || {};
       state.cloudDb.url = url;
       state.cloudDb.autoSync = Boolean(document.getElementById('cdb-auto')?.checked);
-      addLog('Settings', `Updated Cloud Database settings (Auto-Sync: ${state.cloudDb.autoSync ? 'ON' : 'OFF'})`);
+      state.cloudDb.autoPull = Boolean(document.getElementById('cdb-auto-pull')?.checked);
+      const secVal = Number(document.getElementById('cdb-interval')?.value || 1);
+      state.cloudDb.liveSyncIntervalSec = Math.max(1, Math.min(60, Number.isFinite(secVal) ? secVal : 1));
+      addLog('Settings', `Updated Cloud Database settings (Live 1s Sync: ${state.cloudDb.autoPull ? 'ON' : 'OFF'}, Auto-Push: ${state.cloudDb.autoSync ? 'ON' : 'OFF'})`);
       saveState(true);
-      showToast('Cloud Database settings saved!', 'success');
+      startLiveCloudSync();
+      showToast('Cloud Database live sync settings saved!', 'success');
       renderCloudDatabase();
     }
 
@@ -7122,51 +7268,152 @@
         if (!silent) showToast('Enter a valid HTTPS Cloud Database URL first.', 'warning');
         return;
       }
+      if (isPushingToCloud) return;
+      isPushingToCloud = true;
       try {
+        const payload = {
+          ...state,
+          _rev: Number(state._rev || Date.now()),
+          cloudDb: { ...(state.cloudDb || {}), lastSyncAt: new Date().toLocaleString() }
+        };
         const res = await fetch(url, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(state)
+          body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        state.cloudDb.lastSyncAt = new Date().toLocaleString();
-        saveState(true);
+        lastCloudRevision = Number(payload._rev || 0);
+        state.cloudDb.lastSyncAt = payload.cloudDb.lastSyncAt;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        updateLiveSyncDot('synced');
         if (!silent) {
           addLog('System', 'Pushed full database to Cloud');
           showToast('Database pushed to Cloud successfully!', 'success');
           if (currentRoute === 'cloud-db') renderCloudDatabase();
         }
       } catch (err) {
+        updateLiveSyncDot('error');
         if (!silent) showToast(`Cloud Push failed: ${err.message || 'Check URL/CORS/rules.'}`, 'error');
+      } finally {
+        isPushingToCloud = false;
       }
     }
 
-    async function pullDatabaseFromCloud() {
+    function applyRemoteState(remote, showNotice = false) {
+      const prevCfg = state.cloudDb || {};
+      const prevSig = computeStateSignature(state);
+      isPullingFromCloud = true;
+      try {
+        state = { ...defaultState(), ...remote };
+        state.cloudDb = {
+          ...prevCfg,
+          ...(remote.cloudDb || {}),
+          url: prevCfg.url,
+          autoSync: prevCfg.autoSync !== undefined ? prevCfg.autoSync : true,
+          autoPull: prevCfg.autoPull !== undefined ? prevCfg.autoPull : true,
+          liveSyncIntervalSec: prevCfg.liveSyncIntervalSec || 1,
+          lastPullAt: new Date().toLocaleTimeString()
+        };
+        lastCloudRevision = Number(remote._rev || Date.now());
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        updateGlobalBadges();
+      } finally {
+        isPullingFromCloud = false;
+      }
+      const nextSig = computeStateSignature(state);
+      if (nextSig !== prevSig) {
+        if (currentRoute === 'dashboard') renderDashboard();
+        else if (currentRoute === 'sales') renderSales();
+        else if (currentRoute === 'fbr-sync') renderFbrSyncQueue();
+        else if (currentRoute === 'products') renderProducts();
+        else if (currentRoute === 'expenses') renderExpenses();
+        else if (currentRoute === 'purchases') renderPurchases();
+        else if (currentRoute === 'hire-purchase') renderHirePurchase();
+        else if (currentRoute === 'due-payments') renderDuePayments();
+        else if (currentRoute === 'logs') renderActivityLogs();
+        else if (currentRoute === 'cloud-db') renderCloudDatabase();
+        if (showNotice) showToast('Live update received from another device!', 'info');
+      } else if (currentRoute === 'cloud-db') {
+        const el = document.getElementById('cdb-last-pull');
+        if (el) el.textContent = state.cloudDb.lastPullAt;
+      }
+    }
+
+    async function pullDatabaseFromCloud(silent = false) {
       const url = (state.cloudDb && state.cloudDb.url || '').trim();
       if (!url || !url.startsWith('https://')) {
-        showToast('Enter a valid HTTPS Cloud Database URL first.', 'warning');
+        if (!silent) showToast('Enter a valid HTTPS Cloud Database URL first.', 'warning');
         return;
       }
+      if (liveSyncInFlight || isPushingToCloud || cloudPushTimer) return;
+      liveSyncInFlight = true;
       try {
-        const res = await fetch(url, { method: 'GET' });
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}_t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const remote = await res.json();
         if (!remote || typeof remote !== 'object' || !remote.business) {
-          showToast('No valid POS database found at that Cloud URL yet.', 'warning');
+          if (!silent) showToast('No valid POS database found at that Cloud URL yet.', 'warning');
           return;
         }
-        const prevCfg = state.cloudDb;
-        state = { ...defaultState(), ...remote };
-        state.cloudDb = { ...prevCfg, ...(remote.cloudDb || {}), url: prevCfg.url, lastSyncAt: new Date().toLocaleString() };
-        saveState(true);
-        playPosSound('register');
-        addLog('System', 'Pulled full database from Cloud');
-        showToast('Database pulled from Cloud! Everything is synced.', 'success');
-        renderCloudDatabase();
+        const remoteRev = Number(remote._rev || 0);
+        const localRev = Number(state._rev || 0);
+        if (!silent || (remoteRev > 0 && remoteRev > lastCloudRevision && remoteRev > localRev)) {
+          applyRemoteState(remote, silent);
+          if (!silent) {
+            playPosSound('register');
+            addLog('System', 'Pulled full database from Cloud');
+            showToast('Database pulled from Cloud! Everything is synced.', 'success');
+            renderCloudDatabase();
+          }
+        } else {
+          state.cloudDb.lastPullAt = new Date().toLocaleTimeString();
+          const el = document.getElementById('cdb-last-pull');
+          if (el) el.textContent = state.cloudDb.lastPullAt;
+        }
+        updateLiveSyncDot('live');
       } catch (err) {
-        showToast(`Cloud Pull failed: ${err.message || 'Check URL/CORS/rules.'}`, 'error');
+        updateLiveSyncDot('error');
+        if (!silent) showToast(`Cloud Pull failed: ${err.message || 'Check URL/CORS/rules.'}`, 'error');
+      } finally {
+        liveSyncInFlight = false;
       }
     }
+
+    function updateLiveSyncDot(mode) {
+      const badge = document.getElementById('live-sync-pill');
+      if (!badge) return;
+      if (mode === 'error') {
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/80 text-white border border-white/20';
+        badge.textContent = 'Sync Err';
+      } else if (mode === 'synced') {
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400/30 text-white border border-white/30';
+        badge.textContent = 'Pushed';
+      } else {
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15 text-blue-50 border border-white/25';
+        badge.textContent = '1s Live';
+      }
+    }
+
+    function startLiveCloudSync() {
+      if (liveSyncTimer) {
+        clearInterval(liveSyncTimer);
+        liveSyncTimer = null;
+      }
+      const cfg = state.cloudDb || {};
+      if (!cfg.url || !cfg.url.startsWith('https://') || cfg.autoPull === false) return;
+      const ms = Math.max(1000, (Number(cfg.liveSyncIntervalSec) || 1) * 1000);
+      liveSyncTimer = setInterval(() => {
+        if (document.hidden) return;
+        pullDatabaseFromCloud(true);
+      }, ms);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.cloudDb && state.cloudDb.autoPull !== false && state.cloudDb.url) {
+        pullDatabaseFromCloud(true);
+      }
+    });
 
     function importFullBackupJson(e) {
       const file = e.target.files && e.target.files[0];
@@ -7327,6 +7574,86 @@
       openFaceIdScanner('gate_login', loginRole);
     }
 
+    // =========================================================================
+    // AMBIENT BACKGROUND MUSIC ENGINE (SOFT OFFLINE CHORD PAD)
+    // =========================================================================
+    let bgMusicCtx = null;
+    let bgMusicMaster = null;
+    let bgMusicTimer = null;
+    let bgMusicStep = 0;
+    const BG_CHORDS = [
+      [261.63, 329.63, 392.00, 493.88], // Cmaj7
+      [220.00, 261.63, 329.63, 392.00], // Am7
+      [174.61, 220.00, 261.63, 329.63], // Fmaj7
+      [196.00, 246.94, 293.66, 392.00]  // G6
+    ];
+
+    function playBgChord() {
+      if (!bgMusicCtx || !bgMusicMaster || !state.bgMusicEnabled || !systemAuthenticated) return;
+      const now = bgMusicCtx.currentTime;
+      const chord = BG_CHORDS[bgMusicStep % BG_CHORDS.length];
+      bgMusicStep++;
+      chord.forEach((freq, idx) => {
+        const osc = bgMusicCtx.createOscillator();
+        const g = bgMusicCtx.createGain();
+        osc.type = idx === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.055 : 0.025, now + 0.9);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.04 : 0.018, now + 3.1);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 4.3);
+        osc.connect(g);
+        g.connect(bgMusicMaster);
+        osc.start(now);
+        osc.stop(now + 4.4);
+      });
+    }
+
+    function startBgMusic() {
+      if (!state.bgMusicEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!bgMusicCtx) {
+          bgMusicCtx = new AudioCtx();
+          const filter = bgMusicCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 680;
+          bgMusicMaster = bgMusicCtx.createGain();
+          bgMusicMaster.gain.value = 0.28;
+          bgMusicMaster.connect(filter);
+          filter.connect(bgMusicCtx.destination);
+        }
+        if (bgMusicCtx.state === 'suspended') {
+          bgMusicCtx.resume().catch(() => {});
+        }
+        if (bgMusicTimer) clearInterval(bgMusicTimer);
+        playBgChord();
+        bgMusicTimer = setInterval(playBgChord, 4100);
+      } catch (err) {}
+    }
+
+    function stopBgMusic() {
+      if (bgMusicTimer) {
+        clearInterval(bgMusicTimer);
+        bgMusicTimer = null;
+      }
+    }
+
+    function toggleBgMusic() {
+      state.bgMusicEnabled = !state.bgMusicEnabled;
+      saveState();
+      if (state.bgMusicEnabled) {
+        if (systemAuthenticated) startBgMusic();
+        showToast('Background music ON', 'success');
+      } else {
+        stopBgMusic();
+        showToast('Background music OFF', 'info');
+      }
+      updateGlobalBadges();
+      if (window.lucide) lucide.createIcons();
+    }
+
     function completeGateLogin(roleName, logMsg, targetRoute) {
       stopFaceIdCamera();
       const screen = document.getElementById('login-screen');
@@ -7335,7 +7662,16 @@
       if (inp) inp.value = '';
       const err = document.getElementById('login-error-msg');
       if (err) err.classList.add('hidden');
+      try {
+        localStorage.setItem('ultimate_pos_auth_session', JSON.stringify({
+          authenticated: true,
+          superAdmin: Boolean(superAdminUnlocked),
+          role: roleName,
+          ts: Date.now()
+        }));
+      } catch (e) {}
       playPosSound('register');
+      if (state.bgMusicEnabled) startBgMusic();
       addLog('Auth / Login', logMsg);
       updateGlobalBadges();
       navigate(targetRoute);
@@ -7344,6 +7680,8 @@
 
     function logoutSystem() {
       addLog('Auth / Login', `${superAdminUnlocked ? 'Super Admin' : 'Admin'} logged out`);
+      stopBgMusic();
+      try { localStorage.removeItem('ultimate_pos_auth_session'); } catch (e) {}
       systemAuthenticated = false;
       superAdminUnlocked = false;
       const screen = document.getElementById('login-screen');
@@ -7355,12 +7693,55 @@
       playPosSound('click');
     }
 
-    // INIT — Always open on Login Screen first
+    // INIT — Restore saved login session across page refresh (until user logs out)
     const loginBizEl = document.getElementById('login-biz-name');
     if (loginBizEl) loginBizEl.textContent = state.business.name;
-    switchLoginRole('admin');
-    updateGlobalBadges();
-    navigate('dashboard');
+    let savedSession = null;
+    try {
+      const rawSess = localStorage.getItem('ultimate_pos_auth_session');
+      if (rawSess) savedSession = JSON.parse(rawSess);
+    } catch (e) {}
+    if (savedSession && savedSession.authenticated) {
+      systemAuthenticated = true;
+      superAdminUnlocked = Boolean(savedSession.superAdmin);
+      const screen = document.getElementById('login-screen');
+      if (screen) screen.classList.add('hidden');
+      updateGlobalBadges();
+      navigate('dashboard');
+    } else {
+      switchLoginRole('admin');
+      updateGlobalBadges();
+    startLiveCloudSync();
+    setTimeout(() => pullDatabaseFromCloud(true), 400);
+      navigate('dashboard');
+    }
   </script>
+  <!-- Fixed Mobile Bottom Navigation Bar (Phones only) -->
+  <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
+    <div class="grid grid-cols-5 items-center h-16 px-1 text-[10px] font-semibold text-slate-600">
+      <button type="button" data-nav="dashboard" onclick="navigate('dashboard')" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg active:bg-slate-100">
+        <i data-lucide="home" class="w-5 h-5"></i>
+        <span>Home</span>
+      </button>
+      <button type="button" onclick="openBarcodeScannerModal()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-emerald-700 active:bg-emerald-50">
+        <i data-lucide="scan-barcode" class="w-5 h-5"></i>
+        <span>Scan</span>
+      </button>
+      <button type="button" data-nav="pos" onclick="navigate('pos')" class="flex flex-col items-center justify-center -mt-4">
+        <span class="w-12 h-12 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center border-4 border-white">
+          <i data-lucide="monitor" class="w-5 h-5"></i>
+        </span>
+        <span class="text-blue-700 font-bold mt-0.5">POS</span>
+      </button>
+      <button type="button" data-nav="due-payments" onclick="navigate('due-payments')" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg active:bg-slate-100">
+        <i data-lucide="wallet" class="w-5 h-5"></i>
+        <span>Due</span>
+      </button>
+      <button type="button" onclick="toggleMobileSidebar()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg active:bg-slate-100">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+        <span>Menu</span>
+      </button>
+    </div>
+  </nav>
 </body>
 </html>
