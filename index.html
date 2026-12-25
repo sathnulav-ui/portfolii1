@@ -367,7 +367,7 @@
         <i data-lucide="menu" class="w-5 h-5"></i>
       </button>
       <button type="button" onclick="navigate('dashboard')" class="flex items-center gap-2 font-bold text-base tracking-tight truncate">
-        <img src="assets/ultimatepos-icon.png" alt="UltimatePOS" class="w-8 h-8 rounded-lg object-cover border border-white/30 shadow-sm shrink-0" />
+        <img id="header-business-logo" src="assets/ultimatepos-icon.png" alt="Business Logo" class="w-8 h-8 rounded-lg object-cover border border-white/30 shadow-sm shrink-0" />
         <span id="header-business-name" class="truncate">AL shifa Traders</span>
         <span id="fbr-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white/40 shrink-0" title="FBR Connection Status"></span>
       </button>
@@ -1251,6 +1251,8 @@
     function updateGlobalBadges() {
       const bizName = document.getElementById('header-business-name');
       if (bizName) bizName.textContent = state.business.name;
+      const bizLogo = document.getElementById('header-business-logo');
+      if (bizLogo) bizLogo.src = state.business.logoDataUrl || 'assets/ultimatepos-icon.png';
       updateHeaderClock();
 
       const dot = document.getElementById('fbr-status-dot');
@@ -2262,6 +2264,7 @@
 
         <div id="print-area" class="p-6 text-slate-800 ${widthCls}" style="font-size:${esc(bt.fontSize || '12')}px;">
           <div class="text-center border-b border-slate-200 pb-3 mb-4">
+            ${state.business.logoDataUrl ? `<img src="${state.business.logoDataUrl}" alt="Business Logo" style="display:block;max-width:150px;max-height:72px;object-fit:contain;margin:0 auto 8px;" />` : ''}
             <div class="text-base font-bold text-slate-900">${esc(bt.storeName)}</div>
             <div class="text-slate-600">${esc(bt.address)}</div>
             <div class="text-slate-600">${esc(bt.phoneLabel)} ${esc(bt.phone)}${bt.showNtn && bt.ntnValue ? ` · ${esc(bt.ntnLabel)} ${esc(bt.ntnValue)}` : ''}</div>
@@ -3511,6 +3514,19 @@
                 </div>
                 <div><label class="block font-semibold mb-1">Phone</label><input id="bs-phone" value="${esc(b.phone)}" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
                 <div class="sm:col-span-2 lg:col-span-3"><label class="block font-semibold mb-1">Address</label><input id="bs-address" value="${esc(b.address)}" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md" /></div>
+                <div class="sm:col-span-2 lg:col-span-3 rounded-xl border border-blue-200 bg-blue-50/60 p-3">
+                  <label class="block font-bold text-slate-800 mb-2">Business Logo</label>
+                  <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div class="w-24 h-24 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden">
+                      <img id="business-logo-preview" src="${b.logoDataUrl || 'assets/ultimatepos-icon.png'}" alt="Business logo preview" class="max-w-full max-h-full object-contain" />
+                    </div>
+                    <div class="flex-1 space-y-2">
+                      <input id="bs-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleBusinessLogoUpload(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white file:font-semibold" />
+                      <p class="text-[11px] text-slate-500">Upload PNG, JPG, WEBP or GIF. Logo is automatically resized and saved in this browser.</p>
+                      <button type="button" onclick="removeBusinessLogo()" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 bg-white hover:bg-rose-50 font-semibold">Remove Logo</button>
+                    </div>
+                  </div>
+                </div>
               </div>
             ` : currentSettingsTab === 'fbr' ? `
               <h2 class="text-sm font-bold text-slate-800 border-b pb-2">FBR Digital Invoicing Settings</h2>
@@ -3539,6 +3555,60 @@
           </form>
         </div>
       `;
+    }
+
+    function handleBusinessLogoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+        showToast('Please choose a PNG, JPG, WEBP or GIF image.', 'error');
+        event.target.value = '';
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        showToast('Logo file is too large. Please choose an image under 8 MB.', 'warning');
+        event.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function() {
+        const img = new Image();
+        img.onload = function() {
+          const maxSide = 600;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          try {
+            state.business.logoDataUrl = canvas.toDataURL('image/png');
+            saveState();
+            const preview = document.getElementById('business-logo-preview');
+            if (preview) preview.src = state.business.logoDataUrl;
+            updateGlobalBadges();
+            addLog('Settings', 'Business logo updated');
+            showToast('Business logo uploaded and saved.', 'success');
+          } catch (err) {
+            showToast('Could not save this logo. Please use a smaller image.', 'error');
+          }
+        };
+        img.onerror = () => showToast('Could not read this image file.', 'error');
+        img.src = reader.result;
+      };
+      reader.onerror = () => showToast('Could not load this image file.', 'error');
+      reader.readAsDataURL(file);
+    }
+
+    function removeBusinessLogo() {
+      delete state.business.logoDataUrl;
+      saveState();
+      const preview = document.getElementById('business-logo-preview');
+      if (preview) preview.src = 'assets/ultimatepos-icon.png';
+      updateGlobalBadges();
+      addLog('Settings', 'Business logo removed');
+      showToast('Business logo removed.', 'info');
     }
 
     function saveBusinessSettings(e) {
